@@ -1,0 +1,444 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  ClipboardCheck, 
+  Plus, 
+  Search, 
+  Download, 
+  CheckCircle, 
+  Circle, 
+  FileText, 
+  Building2, 
+  Trash2, 
+  Edit3, 
+  ChevronRight,
+  Info
+} from 'lucide-react';
+
+const APP_TITLE = "Sistem Kontrol Pemberkasan Perusahaan";
+const STORAGE_KEY = "pemberkasan_perusahaan_db";
+
+const DOCUMENT_ITEMS = [
+  { id: 'gen1', label: 'Laporan SPT Tahunan 2 tahun (2024 dan 2025)', category: 'Umum' },
+  { id: 'gen2', label: 'Laporan Bulanan pada 3 bulan terakhir (ppn & pph)', category: 'Umum' },
+  { id: 'gen3', label: 'Neraca Perusahaan per 31 Desember 2025', category: 'Umum' },
+  { id: 'gen4', label: 'SKP & PKP', category: 'Umum' },
+  { id: 'gen5', label: 'Laporan Keuangan (Neraca Rugi Laba Perusahaan)', category: 'Umum' },
+  { id: 'gen6', label: 'SBU BG 009 (Bangunan Lainnya)', category: 'Umum' },
+  { id: 'gen7', label: 'SKA & SKT sesuai Bidang Pekerjaan', category: 'Umum' },
+  { id: 'gen8', label: 'BPJS', category: 'Umum' },
+  { id: 'gen9', label: 'Bukti Pengalaman Kerja (Lima Tahun Terakhir)', category: 'Umum' },
+  { id: 'gen10', label: 'Rekening Koran 3 bulan terakhir (Print asli)', category: 'Umum', note: 'Akan dibantu konsorsium (dana on 2 minggu)' },
+  { id: 'spec1', label: 'ISO 9001 dll (Ada 3 ISO)', category: 'Spesifik', note: 'Dibantu Konsorsium (Berbayar setelah kontrak)' },
+  { id: 'spec2', label: 'Surat Minat', category: 'Spesifik' },
+  { id: 'spec3', label: 'Surat Pernyataan Kesanggupan', category: 'Spesifik' },
+  { id: 'spec4', label: 'Struktur Organisasi', category: 'Spesifik' },
+  { id: 'spec5', label: 'RAB (BoQ)', category: 'Spesifik' },
+  { id: 'spec6', label: 'KTP/NPWP Dirut dan Pengurus Perusahaan', category: 'Spesifik' },
+  { id: 'spec7', label: 'KBLI Perusahaan', category: 'Spesifik' },
+  { id: 'spec8', label: 'NIB', category: 'Spesifik' },
+  { id: 'spec9', label: 'Surat Dukungan Alat', category: 'Spesifik' },
+  { id: 'spec10', label: 'Gambar Gerai KDKMP, DED dan AsDw', category: 'Spesifik' },
+];
+
+export default function App() {
+  const [view, setView] = useState('dashboard'); // dashboard, form
+  const [companies, setCompanies] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [formData, setFormData] = useState({
+    name: '',
+    dateCreated: new Date().toISOString().split('T')[0],
+    checklists: {}
+  });
+
+  // Load Data
+  useEffect(() => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) setCompanies(JSON.parse(saved));
+  }, []);
+
+  // Save Data
+  const saveToDB = (data) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    setCompanies(data);
+  };
+
+  const handleOpenForm = (company = null) => {
+    if (company) {
+      setFormData(company);
+      setEditingId(company.id);
+    } else {
+      setFormData({
+        name: '',
+        dateCreated: new Date().toISOString().split('T')[0],
+        checklists: {}
+      });
+      setEditingId(null);
+    }
+    setView('form');
+  };
+
+  const toggleCheck = (itemId) => {
+    setFormData(prev => ({
+      ...prev,
+      checklists: {
+        ...prev.checklists,
+        [itemId]: !prev.checklists[itemId]
+      }
+    }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!formData.name.trim()) return;
+
+    let newCompanies;
+    if (editingId) {
+      newCompanies = companies.map(c => c.id === editingId ? { ...formData } : c);
+    } else {
+      const newEntry = { ...formData, id: Date.now() };
+      newCompanies = [newEntry, ...companies];
+    }
+    
+    saveToDB(newCompanies);
+    setView('dashboard');
+  };
+
+  const handleDelete = (id) => {
+    if (window.confirm("Hapus data perusahaan ini?")) {
+      saveToDB(companies.filter(c => c.id !== id));
+    }
+  };
+
+  const filteredCompanies = useMemo(() => {
+    return companies.filter(c => 
+      c.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [companies, searchTerm]);
+
+  const calculateProgress = (checklists) => {
+    const total = DOCUMENT_ITEMS.length;
+    const completed = DOCUMENT_ITEMS.filter(item => checklists[item.id]).length;
+    return Math.round((completed / total) * 100);
+  };
+
+  const exportToCSV = () => {
+    let csv = "Nama Perusahaan,Tanggal Input,Progress (%)," + DOCUMENT_ITEMS.map(i => i.label.replace(/,/g, '')).join(",") + "\n";
+    
+    companies.forEach(c => {
+      const row = [
+        c.name,
+        c.dateCreated,
+        calculateProgress(c.checklists) + "%"
+      ];
+      DOCUMENT_ITEMS.forEach(item => {
+        row.push(c.checklists[item.id] ? "SUDAH" : "BELUM");
+      });
+      csv += row.join(",") + "\n";
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('hidden', '');
+    a.setAttribute('href', url);
+    a.setAttribute('download', 'Laporan_Kontrol_Pemberkasan.csv');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="bg-blue-600 p-2 rounded-lg text-white">
+              <ClipboardCheck size={24} />
+            </div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-800 hidden md:block">
+              DocuTrack <span className="text-blue-600">Pro</span>
+            </h1>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={exportToCSV}
+              className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
+            >
+              <Download size={18} />
+              <span className="hidden sm:inline">Export Spreadsheet</span>
+            </button>
+            <button 
+              onClick={() => handleOpenForm()}
+              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-full font-semibold hover:bg-blue-700 transition-all shadow-md shadow-blue-100"
+            >
+              <Plus size={18} />
+              Entry Baru
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        {view === 'dashboard' ? (
+          <div className="space-y-6">
+            {/* Search and Filters */}
+            <div className="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800">Dashboard Monitor</h2>
+                <p className="text-slate-500">Melihat status kelengkapan dokumen perusahaan.</p>
+              </div>
+              <div className="relative w-full md:w-96">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input 
+                  type="text" 
+                  placeholder="Cari nama perusahaan..." 
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Stats Card */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-slate-500 text-sm font-medium">Total Perusahaan</p>
+                <p className="text-3xl font-bold text-slate-800">{companies.length}</p>
+              </div>
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-slate-500 text-sm font-medium">Selesai 100%</p>
+                <p className="text-3xl font-bold text-green-600">
+                  {companies.filter(c => calculateProgress(c.checklists) === 100).length}
+                </p>
+              </div>
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-slate-500 text-sm font-medium">Masih Proses</p>
+                <p className="text-3xl font-bold text-orange-500">
+                  {companies.filter(c => calculateProgress(c.checklists) < 100).length}
+                </p>
+              </div>
+            </div>
+
+            {/* List Table */}
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200">
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Perusahaan</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Progress</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Status Dokumen</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCompanies.length === 0 ? (
+                      <tr>
+                        <td colSpan="4" className="px-6 py-12 text-center text-slate-400">
+                          Belum ada data perusahaan. Klik "Entry Baru" untuk memulai.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredCompanies.map((company) => {
+                        const progress = calculateProgress(company.checklists);
+                        return (
+                          <tr key={company.id} className="hover:bg-slate-50/50 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="bg-slate-100 p-2 rounded-lg text-slate-600">
+                                  <Building2 size={20} />
+                                </div>
+                                <div>
+                                  <p className="font-semibold text-slate-800">{company.name}</p>
+                                  <p className="text-xs text-slate-400">Input: {company.dateCreated}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="w-full max-w-[120px]">
+                                <div className="flex justify-between mb-1">
+                                  <span className="text-xs font-medium text-slate-600">{progress}%</span>
+                                </div>
+                                <div className="w-full bg-slate-100 rounded-full h-1.5">
+                                  <div 
+                                    className={`h-1.5 rounded-full transition-all duration-500 ${progress === 100 ? 'bg-green-500' : 'bg-blue-500'}`}
+                                    style={{ width: `${progress}%` }}
+                                  ></div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex gap-1 flex-wrap">
+                                {DOCUMENT_ITEMS.slice(0, 5).map(item => (
+                                  <div 
+                                    key={item.id} 
+                                    className={`w-2.5 h-2.5 rounded-full ${company.checklists[item.id] ? 'bg-green-500' : 'bg-slate-200'}`}
+                                    title={item.label}
+                                  />
+                                ))}
+                                <span className="text-[10px] text-slate-400 font-medium ml-1">...dst</span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex justify-end gap-2">
+                                <button 
+                                  onClick={() => handleOpenForm(company)}
+                                  className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                                >
+                                  <Edit3 size={18} />
+                                </button>
+                                <button 
+                                  onClick={() => handleDelete(company.id)}
+                                  className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                                >
+                                  <Trash2 size={18} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* FORM VIEW */
+          <div className="max-w-4xl mx-auto">
+            <div className="mb-6 flex items-center justify-between">
+              <button 
+                onClick={() => setView('dashboard')}
+                className="text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors"
+              >
+                ← Kembali ke Dashboard
+              </button>
+              <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-bold">
+                <Info size={14} />
+                Lengkapi Maksimal 9 Mei 2026
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50">
+                <div className="space-y-6 mb-8">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <label className="text-sm font-bold text-slate-700 ml-1 uppercase tracking-wider">Nama Perusahaan</label>
+                      <input 
+                        required
+                        type="text" 
+                        placeholder="Masukkan nama lengkap perusahaan..."
+                        value={formData.name}
+                        onChange={(e) => setFormData({...formData, name: e.target.value})}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none focus:bg-white transition-all text-lg font-medium"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-sm font-bold text-slate-700 ml-1 uppercase tracking-wider">Tanggal Input</label>
+                      <input 
+                        type="date" 
+                        value={formData.dateCreated}
+                        onChange={(e) => setFormData({...formData, dateCreated: e.target.value})}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none focus:bg-white transition-all"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-8">
+                  {/* Category: General */}
+                  <section>
+                    <div className="flex items-center gap-2 mb-4 border-b border-slate-100 pb-2">
+                      <FileText className="text-blue-600" size={20} />
+                      <h3 className="text-lg font-bold text-slate-800">I. Dokumen Umum</h3>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3">
+                      {DOCUMENT_ITEMS.filter(i => i.category === 'Umum').map((item, index) => (
+                        <div 
+                          key={item.id}
+                          onClick={() => toggleCheck(item.id)}
+                          className={`group flex items-start gap-4 p-4 rounded-2xl cursor-pointer transition-all border ${formData.checklists[item.id] ? 'bg-blue-50/50 border-blue-200 shadow-sm' : 'bg-white border-slate-100 hover:border-slate-300'}`}
+                        >
+                          <div className={`mt-0.5 rounded-md transition-all ${formData.checklists[item.id] ? 'text-blue-600' : 'text-slate-300 group-hover:text-slate-400'}`}>
+                            {formData.checklists[item.id] ? <CheckCircle size={24} fill="currentColor" className="text-white bg-blue-600 rounded-full" /> : <Circle size={24} />}
+                          </div>
+                          <div className="flex-1">
+                            <p className={`font-medium ${formData.checklists[item.id] ? 'text-slate-900' : 'text-slate-600'}`}>
+                              <span className="text-slate-400 text-sm mr-2">{index + 1}.</span>
+                              {item.label}
+                            </p>
+                            {item.note && (
+                              <p className="text-xs italic text-red-500 mt-1 font-medium">* {item.note}</p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Category: Specific */}
+                  <section>
+                    <div className="flex items-center gap-2 mb-4 border-b border-slate-100 pb-2">
+                      <ClipboardCheck className="text-purple-600" size={20} />
+                      <h3 className="text-lg font-bold text-slate-800">II. Dokumen Spesifik</h3>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3">
+                      {DOCUMENT_ITEMS.filter(i => i.category === 'Spesifik').map((item, index) => (
+                        <div 
+                          key={item.id}
+                          onClick={() => toggleCheck(item.id)}
+                          className={`group flex items-start gap-4 p-4 rounded-2xl cursor-pointer transition-all border ${formData.checklists[item.id] ? 'bg-purple-50/50 border-purple-200 shadow-sm' : 'bg-white border-slate-100 hover:border-slate-300'}`}
+                        >
+                          <div className={`mt-0.5 rounded-md transition-all ${formData.checklists[item.id] ? 'text-purple-600' : 'text-slate-300 group-hover:text-slate-400'}`}>
+                            {formData.checklists[item.id] ? <CheckCircle size={24} fill="currentColor" className="text-white bg-purple-600 rounded-full" /> : <Circle size={24} />}
+                          </div>
+                          <div className="flex-1">
+                            <p className={`font-medium ${formData.checklists[item.id] ? 'text-slate-900' : 'text-slate-600'}`}>
+                              <span className="text-slate-400 text-sm mr-2">{index + 1}.</span>
+                              {item.label}
+                            </p>
+                            {item.note && (
+                              <p className="text-xs italic text-red-500 mt-1 font-medium">* {item.note}</p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+
+                <div className="mt-10 pt-6 border-t border-slate-100 flex justify-end gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => setView('dashboard')}
+                    className="px-6 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-100 transition-all"
+                  >
+                    Batal
+                  </button>
+                  <button 
+                    type="submit"
+                    className="px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+      </main>
+
+      {/* Footer Info */}
+      <footer className="max-w-7xl mx-auto px-4 py-8 mt-8 border-t border-slate-200 text-center">
+        <p className="text-slate-400 text-sm">
+          &copy; 2026 App Developer - Sistem Kontrol Pemberkasan Perusahaan. Semua data disimpan secara lokal.
+        </p>
+      </footer>
+    </div>
+  );
+}
